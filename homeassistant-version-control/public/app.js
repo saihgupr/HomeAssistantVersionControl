@@ -1629,22 +1629,13 @@ function handleLimitHistoryToggle() {
 function handleAutoSaveToggle() {
   const autoSave = document.getElementById('autoSave');
   const debounceTimeOptions = document.getElementById('debounceTimeOptions');
-  const manualCommitBtn = document.getElementById('manualCommitBtn');
 
-  if (autoSave) {
-    if (debounceTimeOptions) {
-      debounceTimeOptions.style.display = autoSave.checked ? 'block' : 'none';
-    }
-    if (manualCommitBtn) {
-      manualCommitBtn.style.display = autoSave.checked ? 'none' : 'flex';
-    }
+  if (autoSave && debounceTimeOptions) {
+    debounceTimeOptions.style.display = autoSave.checked ? 'block' : 'none';
   }
 }
 
 async function triggerManualCommit() {
-  const btn = document.getElementById('manualCommitBtn');
-  if (btn) btn.disabled = true;
-
   showNotification('Creating manual backup...', 'info', 2000);
 
   try {
@@ -1676,8 +1667,6 @@ async function triggerManualCommit() {
   } catch (error) {
     console.error('Manual commit error:', error);
     showNotification(`Error: ${error.message}`, 'error', 5000);
-  } finally {
-    if (btn) btn.disabled = false;
   }
 }
 

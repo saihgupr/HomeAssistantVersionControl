@@ -3608,6 +3608,11 @@ async function displayCommitDiff(status, hash, diff, commitDate = null) {
   const totalFiles = filesWithChanges.length + filesWithoutChanges.length;
   const needsDropdown = totalFiles > 1;
   const shouldCollapse = totalFiles > 3;
+  // With a single file the View File action belongs in the panel header, beside
+  // Restore, where the Files tab keeps it. Multiple files keep a button per row.
+  const singleFile = totalFiles === 1
+    ? (filesWithChanges[0] || filesWithoutChanges[0]).file.file
+    : null;
 
   // Process files with changes
   for (const item of filesWithChanges) {
@@ -3631,9 +3636,8 @@ async function displayCommitDiff(status, hash, diff, commitDate = null) {
       // Single file - no dropdown needed
       allDiffsHtml += `
         <div class="file-diff-header expanded" style="cursor: default;">
-          <span class="file-name">${item.file.displayFile} (${item.file.status === 'A' ? 'Added' : item.file.status === 'D' ? 'Deleted' : 'Modified'})</span>
-          <button class="btn view-file" style="margin-left: auto;" onclick="openRawFileView('${encodeURIComponent(item.file.file)}', '${hash}')">${t('diff.view_file')}</button>
-        </div>
+            <span class="file-name">${item.file.displayFile} (${item.file.status === 'A' ? 'Added' : item.file.status === 'D' ? 'Deleted' : 'Modified'})</span>
+          </div>
         <div class="diff-view-container">
           ${item.diffHtml}
         </div>`;
@@ -3675,9 +3679,8 @@ async function displayCommitDiff(status, hash, diff, commitDate = null) {
       // Single file - no dropdown needed
       allDiffsHtml += `
         <div class="file-diff-header expanded" style="cursor: default;">
-          <span class="file-name">${item.file.displayFile} (${item.file.status === 'A' ? 'Added' : item.file.status === 'D' ? 'Deleted' : 'Modified'})</span>
-          <button class="btn view-file" style="margin-left: auto;" onclick="openRawFileView('${encodeURIComponent(item.file.file)}', '${hash}')">${t('diff.view_file')}</button>
-        </div>
+            <span class="file-name">${item.file.displayFile} (${item.file.status === 'A' ? 'Added' : item.file.status === 'D' ? 'Deleted' : 'Modified'})</span>
+          </div>
         <div class="diff-view-container">
           <div class="segmented-control" style="cursor: default; grid-template-columns: 1fr;">
             <div class="segmented-control-slider" style="width: calc(100% - 8px);"></div>
@@ -3706,8 +3709,11 @@ async function displayCommitDiff(status, hash, diff, commitDate = null) {
   const fileSummary = [...changedFilesSummary, ...unchangedFilesSummary].join('<br>') || (showChangedOnly ? t('timeline.no_files_with_changes') : t('timeline.all_files'));
 
   // Show restore button if there are changes
+  const headerViewFile = singleFile
+    ? `<button class="btn view-file" onclick="openRawFileView('${encodeURIComponent(singleFile)}', '${hash}')">${t('diff.view_file')}</button>`
+    : '';
   if (filesWithChanges.length > 0) {
-    document.getElementById('rightPanelActions').innerHTML = `
+    document.getElementById('rightPanelActions').innerHTML = `${headerViewFile}
       <button 
         id="restore-commit-btn"
         class="btn restore" 
@@ -3721,7 +3727,7 @@ async function displayCommitDiff(status, hash, diff, commitDate = null) {
       </button>
     `;
   } else {
-    document.getElementById('rightPanelActions').innerHTML = '';
+    document.getElementById('rightPanelActions').innerHTML = headerViewFile;
   }
 
   // Build the HTML for the right panel

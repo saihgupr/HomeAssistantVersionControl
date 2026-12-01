@@ -6,6 +6,9 @@
 - **View a File Without Restoring It (#66):** Timeline commit diffs and the Files tab now offer **View File**, which shows the full contents of that version with Copy and Download, so you can lift one block out of an old automation instead of restoring the whole file. The raw view follows the light and dark theme.
 - **Download a Version:** The raw file view saves the shown version under the file's own name.
 
+### Changed
+- **Timeline View File Placement:** When a commit changes one file, the Timeline's **View File** button now sits in the panel header beside Restore, the same place the Files tab keeps it. Commits with several files keep a button on each file's row.
+
 ### Removed
 - **Backup Now Button:** The manual backup button in the panel header is gone. It only appeared when auto-save was off and stacked above the sort control; the mobile quick-backup button still runs the same action.
 

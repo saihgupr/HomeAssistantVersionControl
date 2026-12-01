@@ -120,7 +120,12 @@
     "binary_file": "Binary file (cannot show diff)",
     "large_diff": "Diff too large to display",
     "file_empty": "File is empty",
-    "content_not_available": "Content not available"
+    "content_not_available": "Content not available",
+    "view_file": "View File",
+    "back_to_diff": "Back to Diff",
+    "file_contents": "File Contents",
+    "copy_file": "Copy",
+    "copied": "File contents copied"
   },
   "restore_preview": {
     "title": "Preview Restore",

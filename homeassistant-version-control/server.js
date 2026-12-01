@@ -311,7 +311,12 @@ app.use((req, res, next) => {
   if (!['POST', 'PUT', 'PATCH', 'DELETE'].includes(req.method)) return next();
 
   if (req.headers['sec-fetch-site'] === 'cross-site') {
-    return res.status(403).json({ success: false, error: 'Cross-site request blocked' });
+    // Allow a cross-origin write only from an explicitly allowlisted origin
+    // (for example the Home Assistant frontend driving a Docker install).
+    const origin = req.headers.origin;
+    if (!origin || !allowedOrigins.includes(origin)) {
+      return res.status(403).json({ success: false, error: 'Cross-site request blocked' });
+    }
   }
 
   next();

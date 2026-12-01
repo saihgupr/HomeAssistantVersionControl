@@ -3630,6 +3630,7 @@ async function displayCommitDiff(status, hash, diff, commitDate = null) {
         <div class="file-diff-section">
           <div class="file-diff-header ${expandedClass}" onclick="toggleFileDiff(this)">
             <span class="file-name">${item.file.displayFile} (${item.file.status === 'A' ? 'Added' : item.file.status === 'D' ? 'Deleted' : 'Modified'})</span>
+            <button class="btn" style="margin-left: auto;" onclick="event.stopPropagation(); openRawFileView('${item.file.file}', '${hash}')">${t('diff.view_file')}</button>
           </div>
           <div class="file-diff-content" style="${displayStyle}">
             <div class="diff-view-container">
@@ -3640,6 +3641,10 @@ async function displayCommitDiff(status, hash, diff, commitDate = null) {
     } else {
       // Single file - no dropdown needed
       allDiffsHtml += `
+        <div class="file-diff-header expanded" style="cursor: default;">
+          <span class="file-name">${item.file.displayFile} (${item.file.status === 'A' ? 'Added' : item.file.status === 'D' ? 'Deleted' : 'Modified'})</span>
+          <button class="btn" style="margin-left: auto;" onclick="openRawFileView('${item.file.file}', '${hash}')">${t('diff.view_file')}</button>
+        </div>
         <div class="diff-view-container">
           ${item.diffHtml}
         </div>`;
@@ -3661,6 +3666,7 @@ async function displayCommitDiff(status, hash, diff, commitDate = null) {
         <div class="file-diff-section">
           <div class="file-diff-header ${expandedClass}" onclick="toggleFileDiff(this)">
             <span class="file-name">${item.file.displayFile} (${item.file.status === 'A' ? 'Added' : item.file.status === 'D' ? 'Deleted' : 'Modified'})</span>
+            <button class="btn" style="margin-left: auto;" onclick="event.stopPropagation(); openRawFileView('${item.file.file}', '${hash}')">${t('diff.view_file')}</button>
           </div>
           <div class="file-diff-content" style="${displayStyle}">
             <div class="diff-view-container">
@@ -3679,6 +3685,10 @@ async function displayCommitDiff(status, hash, diff, commitDate = null) {
     } else {
       // Single file - no dropdown needed
       allDiffsHtml += `
+        <div class="file-diff-header expanded" style="cursor: default;">
+          <span class="file-name">${item.file.displayFile} (${item.file.status === 'A' ? 'Added' : item.file.status === 'D' ? 'Deleted' : 'Modified'})</span>
+          <button class="btn" style="margin-left: auto;" onclick="openRawFileView('${item.file.file}', '${hash}')">${t('diff.view_file')}</button>
+        </div>
         <div class="diff-view-container">
           <div class="segmented-control" style="cursor: default; grid-template-columns: 1fr;">
             <div class="segmented-control-slider" style="width: calc(100% - 8px);"></div>
@@ -5415,7 +5425,7 @@ async function viewDiff(file, hash) {
 
     // Get both the current file content and the commit version
     const [currentResponse, commitResponse, diffResponse] = await Promise.all([
-      fetch(`${API}/files/content?path=${encodeURIComponent(file)}`),
+      fetch(`${API}/file-content?filePath=${encodeURIComponent(file)}`),
       fetch(`${API}/git/file-at-commit?filePath=${encodeURIComponent(file)}&commitHash=${hash}`),
       fetch(`${API}/git/file-diff?filePath=${encodeURIComponent(file)}&commitHash=${hash}`)
     ]);
@@ -5519,6 +5529,15 @@ async function restoreScriptVersion(scriptId) {
 }
 
 function showModal(file, hash, commitContent, currentContent, diff) {
+  modalData = { file, hash, content: commitContent, currentContent };
+
+  const rawView = document.getElementById('rawFileView');
+  if (rawView) rawView.style.display = 'none';
+  const diffContainer = document.querySelector('#diffModal .diff-container');
+  if (diffContainer) diffContainer.style.display = '';
+  const viewFileBtn = document.getElementById('viewFileBtn');
+  if (viewFileBtn) viewFileBtn.textContent = t('diff.view_file');
+
   document.getElementById('modalTitle').textContent = `Changes in ${file}`;
   document.getElementById('commitInfo').innerHTML =
     `<strong>Comparing:</strong> Commit ${hash.substring(0, 8)} (Left) vs Current Version (Right)`;
@@ -6735,6 +6754,76 @@ async function viewFileAtCommit(file, hash) {
     }
   } catch (error) {
     console.error('Error:', error);
+  }
+}
+
+async function openRawFileView(file, hash) {
+  try {
+    const [commitResponse, currentResponse] = await Promise.all([
+      fetch(`${API}/git/file-at-commit?filePath=${encodeURIComponent(file)}&commitHash=${hash}`),
+      fetch(`${API}/file-content?filePath=${encodeURIComponent(file)}`)
+    ]);
+    const commitData = await commitResponse.json();
+    const currentData = await currentResponse.json();
+
+    if (!commitData.success) {
+      showNotification('Error loading file: ' + (commitData.error || 'unknown error'), 'error');
+      return;
+    }
+
+    showModal(file, hash, commitData.content, currentData.success ? currentData.content : '');
+    document.getElementById('diffModal').classList.add('active');
+    await toggleRawFileView();
+  } catch (error) {
+    console.error('Error:', error);
+    showNotification('Error loading file: ' + error.message, 'error');
+  }
+}
+
+async function toggleRawFileView() {
+  const rawView = document.getElementById('rawFileView');
+  const diffContainer = document.querySelector('#diffModal .diff-container');
+  const viewFileBtn = document.getElementById('viewFileBtn');
+  if (!rawView || !diffContainer || !modalData) return;
+
+  if (rawView.style.display !== 'none') {
+    rawView.style.display = 'none';
+    diffContainer.style.display = '';
+    if (viewFileBtn) viewFileBtn.textContent = t('diff.view_file');
+    return;
+  }
+
+  let content = modalData.content;
+  if (content === undefined || content === null) {
+    try {
+      const response = await fetch(`${API}/git/file-at-commit?filePath=${encodeURIComponent(modalData.file)}&commitHash=${modalData.hash}`);
+      const data = await response.json();
+      if (!data.success) {
+        showNotification('Error loading file: ' + (data.error || 'unknown error'), 'error');
+        return;
+      }
+      content = data.content;
+    } catch (error) {
+      console.error('Error:', error);
+      showNotification('Error loading file: ' + error.message, 'error');
+      return;
+    }
+  }
+
+  document.getElementById('rawFileContent').textContent = content;
+  diffContainer.style.display = 'none';
+  rawView.style.display = 'block';
+  if (viewFileBtn) viewFileBtn.textContent = t('diff.back_to_diff');
+}
+
+async function copyRawFile() {
+  const content = document.getElementById('rawFileContent');
+  if (!content) return;
+  try {
+    await copyToClipboard(content.textContent);
+    showNotification(t('diff.copied'), 'success');
+  } catch (error) {
+    showNotification('Could not copy: ' + error.message, 'error');
   }
 }
 

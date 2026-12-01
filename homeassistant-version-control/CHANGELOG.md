@@ -7,7 +7,7 @@
 - **Download a Version:** The raw file view saves the shown version under the file's own name.
 
 ### Changed
-- **Timeline View File Placement:** When a commit changes one file, the Timeline's **View File** button now sits in the panel header beside Restore, the same place the Files tab keeps it. Commits with several files keep a button on each file's row.
+- **Timeline File Rows:** A commit that changes one file now names it in the panel header with **View File** beside Restore, the same place the Files tab keeps it. Commits with several files keep one quiet bar per file, each with its own View File: no summary card listing the files again and no collapse triangles.
 
 ### Removed
 - **Backup Now Button:** The manual backup button in the panel header is gone. It only appeared when auto-save was off and stacked above the sort control; the mobile quick-backup button still runs the same action.

@@ -3607,7 +3607,6 @@ async function displayCommitDiff(status, hash, diff, commitDate = null) {
   // Determine if we need dropdowns (more than one file total)
   const totalFiles = filesWithChanges.length + filesWithoutChanges.length;
   const needsDropdown = totalFiles > 1;
-  const shouldCollapse = totalFiles > 3;
   // With a single file the View File action belongs in the panel header, beside
   // Restore, where the Files tab keeps it. Multiple files keep a button per row.
   const singleFile = totalFiles === 1
@@ -3625,16 +3624,13 @@ async function displayCommitDiff(status, hash, diff, commitDate = null) {
   // Process files with changes
   for (const item of filesWithChanges) {
     if (needsDropdown) {
-      const expandedClass = shouldCollapse ? '' : 'expanded';
-      const displayStyle = shouldCollapse ? 'display: none' : 'display: block';
-
       allDiffsHtml += `
         <div class="file-diff-section">
-          <div class="file-diff-header ${expandedClass}" onclick="toggleFileDiff(this)">
+          <div class="file-diff-label">
             <span class="file-name">${item.file.displayFile} (${item.file.status === 'A' ? 'Added' : item.file.status === 'D' ? 'Deleted' : 'Modified'})</span>
-            <button class="btn view-file" style="margin-left: auto;" onclick="event.stopPropagation(); openRawFileView('${encodeURIComponent(item.file.file)}', '${hash}')">${t('diff.view_file')}</button>
+            <button class="btn view-file" onclick="openRawFileView('${encodeURIComponent(item.file.file)}', '${hash}')">${t('diff.view_file')}</button>
           </div>
-          <div class="file-diff-content" style="${displayStyle}">
+          <div class="file-diff-content">
             <div class="diff-view-container">
               ${item.diffHtml}
             </div>
@@ -3658,16 +3654,13 @@ async function displayCommitDiff(status, hash, diff, commitDate = null) {
     const label = (item.commitContent === item.currentContent) ? 'Current Version' : `Version ${hash.substring(0, 8)}`;
 
     if (needsDropdown) {
-      const expandedClass = shouldCollapse ? '' : 'expanded';
-      const displayStyle = shouldCollapse ? 'display: none' : 'display: block';
-
       allDiffsHtml += `
         <div class="file-diff-section">
-          <div class="file-diff-header ${expandedClass}" onclick="toggleFileDiff(this)">
+          <div class="file-diff-label">
             <span class="file-name">${item.file.displayFile} (${item.file.status === 'A' ? 'Added' : item.file.status === 'D' ? 'Deleted' : 'Modified'})</span>
-            <button class="btn view-file" style="margin-left: auto;" onclick="event.stopPropagation(); openRawFileView('${encodeURIComponent(item.file.file)}', '${hash}')">${t('diff.view_file')}</button>
+            <button class="btn view-file" onclick="openRawFileView('${encodeURIComponent(item.file.file)}', '${hash}')">${t('diff.view_file')}</button>
           </div>
-          <div class="file-diff-content" style="${displayStyle}">
+          <div class="file-diff-content">
             <div class="diff-view-container">
               <div class="segmented-control" style="cursor: default; grid-template-columns: 1fr;">
                 <div class="segmented-control-slider" style="width: calc(100% - 8px);"></div>
@@ -3698,19 +3691,6 @@ async function displayCommitDiff(status, hash, diff, commitDate = null) {
     }
   }
 
-  // Create header with file list
-  const changedFilesSummary = filesWithChanges.map(item => {
-    const action = item.file.status === 'A' ? 'Added' : item.file.status === 'D' ? 'Deleted' : 'Modified';
-    return `${item.file.displayFile} (${action})`;
-  });
-
-  const unchangedFilesSummary = filesWithoutChanges.map(item => {
-    const action = item.file.status === 'A' ? 'Added' : item.file.status === 'D' ? 'Deleted' : 'Modified';
-    return `${item.file.displayFile} (${action})`;
-  });
-
-  const fileSummary = [...changedFilesSummary, ...unchangedFilesSummary].join('<br>') || (showChangedOnly ? t('timeline.no_files_with_changes') : t('timeline.all_files'));
-
   // Show restore button if there are changes
   const headerViewFile = singleFile
     ? `<button class="btn view-file" onclick="openRawFileView('${encodeURIComponent(singleFile)}', '${hash}')">${t('diff.view_file')}</button>`
@@ -3733,20 +3713,9 @@ async function displayCommitDiff(status, hash, diff, commitDate = null) {
     document.getElementById('rightPanelActions').innerHTML = headerViewFile;
   }
 
-  // A one-file commit already names its file in the panel header, so the card
-  // that lists the commit's files would just repeat it.
-  const fileSummaryCard = singleFile
-    ? ''
-    : `<div class="commit-viewer-header">
-            <div class="commit-viewer-info">
-              <div class="commit-files-summary">${fileSummary}</div>
-            </div>
-          </div>`;
-
   // Build the HTML for the right panel
   const html = `
         <div class="commit-viewer">
-          ${fileSummaryCard}
           <div class="unified-diff">
             <div class="diff-content">
               ${allDiffsHtml || `<div class="empty">${t('timeline.no_files')}</div>`}
@@ -7114,23 +7083,6 @@ async function confirmHardReset(hash) {
     showNotification('Error performing hard reset: ' + error.message, 'error');
   }
 }
-
-// Toggle file diff section (for multi-file commits)
-function toggleFileDiff(header) {
-  const content = header.nextElementSibling;
-  const isExpanded = header.classList.contains('expanded');
-
-  if (isExpanded) {
-    header.classList.remove('expanded');
-    header.classList.add('collapsed');
-    content.style.display = 'none';
-  } else {
-    header.classList.remove('collapsed');
-    header.classList.add('expanded');
-    content.style.display = 'block';
-  }
-}
-
 
 // Load initial view
 loadTimeline();

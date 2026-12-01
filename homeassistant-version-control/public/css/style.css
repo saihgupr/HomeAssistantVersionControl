@@ -1240,28 +1240,6 @@ input:checked+.toggle-slider:before {
   flex-direction: column;
 }
 
-.commit-viewer-header {
-  background: var(--bg-tertiary);
-  border: 1px solid var(--border-subtle);
-  border-radius: var(--radius-md);
-  padding: 18px 20px;
-  margin-bottom: 20px;
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-}
-
-.commit-viewer-info {
-  flex: 1;
-}
-
-.commit-viewer-info .commit-files-summary {
-  color: var(--text-primary);
-  font-size: 14px;
-  line-height: 1.6;
-  text-align: left;
-}
-
 .diff-column {
   display: flex;
   flex-direction: column;
@@ -2493,50 +2471,28 @@ input::-webkit-contacts-auto-fill-button {
   margin-bottom: 10px;
 }
 
-.file-diff-header {
+/* One quiet bar per file in a multi-file commit: same surface as the panel
+   header, with no collapse affordance and no hover state. */
+.file-diff-label {
   background: var(--bg-tertiary);
-  padding: 12px 16px;
+  padding: 10px 16px;
   border-radius: var(--radius-md);
-  font-size: 13px;
-  font-weight: 600;
-  color: var(--text-primary);
   display: flex;
   align-items: center;
-  cursor: pointer;
+  gap: 12px;
   margin-bottom: 10px;
   border: 1px solid var(--border-subtle);
-  user-select: none;
-  transition: all 0.2s ease;
-  letter-spacing: -0.01em;
 }
 
-.file-diff-header:hover {
-  background: var(--bg-elevated);
-  border-color: var(--border-medium);
-}
-
-.file-diff-header::before {
-  content: '▼';
-  margin-right: 10px;
-  font-size: 10px;
-  color: var(--text-tertiary);
-  transition: transform 0.2s ease;
-}
-
-.file-diff-header.collapsed::before {
-  transform: rotate(-90deg);
-}
-
-.file-diff-header.collapsed {
-  opacity: 0.7;
-  margin-bottom: 0;
-}
-
-.file-diff-header .file-name {
+.file-diff-label .file-name {
   font-family: var(--font-family-ui);
   font-size: 14px;
   font-weight: 500;
   color: var(--text-primary);
+}
+
+.file-diff-label .btn.view-file {
+  margin-left: auto;
 }
 
 .file-diff-content {

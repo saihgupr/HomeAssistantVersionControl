@@ -888,6 +888,26 @@ input:checked+.toggle-slider:before {
   background: var(--success-hover);
 }
 
+/* View File borrows the <> arrow controls' surface and colours, so it reads
+   as a quiet action next to the green Restore button in both themes. */
+.btn.view-file {
+  background: var(--bg-elevated);
+  color: var(--text-secondary);
+  border: 1px solid var(--border-subtle);
+  padding: 8px 14px;
+  font-weight: 500;
+}
+
+.btn.view-file:hover {
+  background: var(--bg-tertiary);
+  border-color: var(--border-medium);
+  color: var(--text-primary);
+}
+
+.btn.view-file:active {
+  transform: scale(0.98);
+}
+
 .btn:disabled {
   opacity: 0.4;
   cursor: not-allowed;

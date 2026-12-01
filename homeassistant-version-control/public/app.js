@@ -3630,7 +3630,7 @@ async function displayCommitDiff(status, hash, diff, commitDate = null) {
         <div class="file-diff-section">
           <div class="file-diff-header ${expandedClass}" onclick="toggleFileDiff(this)">
             <span class="file-name">${item.file.displayFile} (${item.file.status === 'A' ? 'Added' : item.file.status === 'D' ? 'Deleted' : 'Modified'})</span>
-            <button class="btn" style="margin-left: auto;" onclick="event.stopPropagation(); openRawFileView('${encodeURIComponent(item.file.file)}', '${hash}')">${t('diff.view_file')}</button>
+            <button class="btn view-file" style="margin-left: auto;" onclick="event.stopPropagation(); openRawFileView('${encodeURIComponent(item.file.file)}', '${hash}')">${t('diff.view_file')}</button>
           </div>
           <div class="file-diff-content" style="${displayStyle}">
             <div class="diff-view-container">
@@ -3643,7 +3643,7 @@ async function displayCommitDiff(status, hash, diff, commitDate = null) {
       allDiffsHtml += `
         <div class="file-diff-header expanded" style="cursor: default;">
           <span class="file-name">${item.file.displayFile} (${item.file.status === 'A' ? 'Added' : item.file.status === 'D' ? 'Deleted' : 'Modified'})</span>
-          <button class="btn" style="margin-left: auto;" onclick="openRawFileView('${encodeURIComponent(item.file.file)}', '${hash}')">${t('diff.view_file')}</button>
+          <button class="btn view-file" style="margin-left: auto;" onclick="openRawFileView('${encodeURIComponent(item.file.file)}', '${hash}')">${t('diff.view_file')}</button>
         </div>
         <div class="diff-view-container">
           ${item.diffHtml}
@@ -3666,7 +3666,7 @@ async function displayCommitDiff(status, hash, diff, commitDate = null) {
         <div class="file-diff-section">
           <div class="file-diff-header ${expandedClass}" onclick="toggleFileDiff(this)">
             <span class="file-name">${item.file.displayFile} (${item.file.status === 'A' ? 'Added' : item.file.status === 'D' ? 'Deleted' : 'Modified'})</span>
-            <button class="btn" style="margin-left: auto;" onclick="event.stopPropagation(); openRawFileView('${encodeURIComponent(item.file.file)}', '${hash}')">${t('diff.view_file')}</button>
+            <button class="btn view-file" style="margin-left: auto;" onclick="event.stopPropagation(); openRawFileView('${encodeURIComponent(item.file.file)}', '${hash}')">${t('diff.view_file')}</button>
           </div>
           <div class="file-diff-content" style="${displayStyle}">
             <div class="diff-view-container">
@@ -3687,7 +3687,7 @@ async function displayCommitDiff(status, hash, diff, commitDate = null) {
       allDiffsHtml += `
         <div class="file-diff-header expanded" style="cursor: default;">
           <span class="file-name">${item.file.displayFile} (${item.file.status === 'A' ? 'Added' : item.file.status === 'D' ? 'Deleted' : 'Modified'})</span>
-          <button class="btn" style="margin-left: auto;" onclick="openRawFileView('${encodeURIComponent(item.file.file)}', '${hash}')">${t('diff.view_file')}</button>
+          <button class="btn view-file" style="margin-left: auto;" onclick="openRawFileView('${encodeURIComponent(item.file.file)}', '${hash}')">${t('diff.view_file')}</button>
         </div>
         <div class="diff-view-container">
           <div class="segmented-control" style="cursor: default; grid-template-columns: 1fr;">
@@ -5353,7 +5353,7 @@ async function loadFileHistoryDiff(filePath) {
 
   // Show restore button if there are changes (regardless of comparison mode) or if it's a deleted file
   const isDeletedFile = currentSelection && currentSelection.type === 'deleted_file';
-  const viewFileHtml = `<button class="btn" onclick="openRawFileView('${encodeURIComponent(filePath)}', '${currentCommit.hash}')">${t('diff.view_file')}</button>`;
+  const viewFileHtml = `<button class="btn view-file" onclick="openRawFileView('${encodeURIComponent(filePath)}', '${currentCommit.hash}')">${t('diff.view_file')}</button>`;
   if ((diffHtml && !isNewlyAdded) || isDeletedFile) {
     document.getElementById('rightPanelActions').innerHTML = `${viewFileHtml}<button class="btn restore" onclick="restoreFileVersion('${escapeHtml(filePath)}')" title="${t('diff.tooltip_overwrite_file')}">${getRestoreButtonText()}</button>`;
   } else {

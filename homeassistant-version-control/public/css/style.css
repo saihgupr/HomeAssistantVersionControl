@@ -896,6 +896,8 @@ input:checked+.toggle-slider:before {
   border: 1px solid var(--border-subtle);
   padding: 8px 14px;
   font-weight: 500;
+  /* Diff containers set a monospace font, which the button would inherit. */
+  font-family: var(--font-family-ui);
 }
 
 .btn.view-file:hover {

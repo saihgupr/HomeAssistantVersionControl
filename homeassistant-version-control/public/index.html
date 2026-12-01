@@ -161,10 +161,13 @@
         <div id="rawFileView" style="display: none; margin-top: 16px;">
           <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px;">
             <div class="diff-header" data-i18n="diff.file_contents" style="border: 0; padding: 0;">File Contents</div>
-            <button class="btn" onclick="copyRawFile()" data-i18n="diff.copy_file">Copy</button>
+            <div style="display: flex; gap: 8px;">
+              <button class="btn view-file" onclick="copyRawFile()" data-i18n="diff.copy_file">Copy</button>
+              <button class="btn view-file" onclick="downloadRawFile()" data-i18n="diff.download_file">Download</button>
+            </div>
           </div>
-          <pre id="rawFileContent" class="custom-scrollbar"
-            style="margin: 0; padding: 16px; background: #1a1a1a; border-radius: 6px; overflow: auto; max-height: 60vh; white-space: pre-wrap; word-break: break-word; font-family: monospace; font-size: 13px; line-height: 1.5;"></pre>
+                      <pre id="rawFileContent" class="custom-scrollbar"
+              style="margin: 0; padding: 16px; background: var(--bg-secondary); border-radius: 6px; overflow: auto; max-height: 60vh; white-space: pre-wrap; word-break: break-word; font-family: monospace; font-size: 13px; line-height: 1.5;"></pre>
         </div>
       </div>
       <div class="modal-footer">

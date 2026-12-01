@@ -125,6 +125,7 @@
     "back_to_diff": "Back to Diff",
     "file_contents": "File Contents",
     "copy_file": "Copy",
+    "download_file": "Download",
     "copied": "File contents copied"
   },
   "restore_preview": {

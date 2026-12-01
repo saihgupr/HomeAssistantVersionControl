@@ -5518,7 +5518,7 @@ async function restoreScriptVersion(scriptId) {
   }
 }
 
-function showModal(file, hash, commitContent, currentContent, diff) {
+function showModal(file, hash, commitContent, currentContent, diff, options = {}) {
   modalData = { file, hash, content: commitContent, currentContent };
 
   const rawView = document.getElementById('rawFileView');
@@ -5526,7 +5526,12 @@ function showModal(file, hash, commitContent, currentContent, diff) {
   const diffContainer = document.querySelector('#diffModal .diff-container');
   if (diffContainer) diffContainer.style.display = '';
   const viewFileBtn = document.getElementById('viewFileBtn');
-  if (viewFileBtn) viewFileBtn.textContent = t('diff.view_file');
+  if (viewFileBtn) {
+    // Opened straight into the raw view, Back to Diff would only show the
+    // same diff that is already sitting behind the modal.
+    viewFileBtn.textContent = t('diff.view_file');
+    viewFileBtn.style.display = options.rawOnly ? 'none' : '';
+  }
 
   document.getElementById('modalTitle').textContent = `Changes in ${file}`;
   document.getElementById('commitInfo').innerHTML =
@@ -6764,7 +6769,7 @@ async function openRawFileView(file, hash) {
       return;
     }
 
-    showModal(file, hash, commitData.content, currentData.success ? currentData.content : '');
+    showModal(file, hash, commitData.content, currentData.success ? currentData.content : '', null, { rawOnly: true });
     document.getElementById('diffModal').classList.add('active');
     await toggleRawFileView();
   } catch (error) {
@@ -6817,6 +6822,25 @@ async function copyRawFile() {
     showNotification(t('diff.copied'), 'success');
   } catch (error) {
     showNotification('Could not copy: ' + error.message, 'error');
+  }
+}
+
+function downloadRawFile() {
+  const content = document.getElementById('rawFileContent');
+  if (!content || !modalData) return;
+  const name = String(modalData.file || 'file').split('/').pop();
+  try {
+    const blob = new Blob([content.textContent], { type: 'text/plain;charset=utf-8' });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = name;
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+  } catch (error) {
+    showNotification('Could not download: ' + error.message, 'error');
   }
 }
 

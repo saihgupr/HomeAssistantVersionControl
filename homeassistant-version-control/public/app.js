@@ -3614,6 +3614,14 @@ async function displayCommitDiff(status, hash, diff, commitDate = null) {
     ? (filesWithChanges[0] || filesWithoutChanges[0]).file.file
     : null;
 
+  // A one-file commit's header stands in for that file, the way the Files tab
+  // header does, so the name is not repeated in a second bar below it.
+  if (singleFile) {
+    const panelTitle = document.getElementById('rightPanelTitle');
+    panelTitle.textContent = singleFile.split('/').pop();
+    panelTitle.removeAttribute('data-i18n');
+  }
+
   // Process files with changes
   for (const item of filesWithChanges) {
     if (needsDropdown) {
@@ -3633,11 +3641,9 @@ async function displayCommitDiff(status, hash, diff, commitDate = null) {
           </div>
         </div>`;
     } else {
-      // Single file - no dropdown needed
+      // Single file: the panel header names the file and carries its View File
+      // action, so there is no row header to repeat it.
       allDiffsHtml += `
-        <div class="file-diff-header expanded" style="cursor: default;">
-            <span class="file-name">${item.file.displayFile} (${item.file.status === 'A' ? 'Added' : item.file.status === 'D' ? 'Deleted' : 'Modified'})</span>
-          </div>
         <div class="diff-view-container">
           ${item.diffHtml}
         </div>`;
@@ -3676,11 +3682,8 @@ async function displayCommitDiff(status, hash, diff, commitDate = null) {
           </div>
         </div>`;
     } else {
-      // Single file - no dropdown needed
+      // Single file: no row header and no dropdown, the panel header covers both.
       allDiffsHtml += `
-        <div class="file-diff-header expanded" style="cursor: default;">
-            <span class="file-name">${item.file.displayFile} (${item.file.status === 'A' ? 'Added' : item.file.status === 'D' ? 'Deleted' : 'Modified'})</span>
-          </div>
         <div class="diff-view-container">
           <div class="segmented-control" style="cursor: default; grid-template-columns: 1fr;">
             <div class="segmented-control-slider" style="width: calc(100% - 8px);"></div>
@@ -3730,14 +3733,20 @@ async function displayCommitDiff(status, hash, diff, commitDate = null) {
     document.getElementById('rightPanelActions').innerHTML = headerViewFile;
   }
 
-  // Build the HTML for the right panel
-  const html = `
-        <div class="commit-viewer">
-          <div class="commit-viewer-header">
+  // A one-file commit already names its file in the panel header, so the card
+  // that lists the commit's files would just repeat it.
+  const fileSummaryCard = singleFile
+    ? ''
+    : `<div class="commit-viewer-header">
             <div class="commit-viewer-info">
               <div class="commit-files-summary">${fileSummary}</div>
             </div>
-          </div>
+          </div>`;
+
+  // Build the HTML for the right panel
+  const html = `
+        <div class="commit-viewer">
+          ${fileSummaryCard}
           <div class="unified-diff">
             <div class="diff-content">
               ${allDiffsHtml || `<div class="empty">${t('timeline.no_files')}</div>`}
@@ -5541,7 +5550,7 @@ function showModal(file, hash, commitContent, currentContent, diff, options = {}
 
   document.getElementById('modalTitle').textContent = `Changes in ${file}`;
   document.getElementById('commitInfo').innerHTML =
-    `<strong>Comparing:</strong> Commit ${hash.substring(0, 8)} (Left) vs Current Version (Right)`;
+    `<strong>Comparing:</strong> Commit ${hash.substring(0, 8)} vs Current Version`;
 
   renderDiff(commitContent, currentContent, diff, {
     leftLabel: `Version ${hash.substring(0, 8)}`,

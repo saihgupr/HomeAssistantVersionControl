@@ -12,6 +12,11 @@
 ### Removed
 - **Backup Now Button:** The manual backup button in the panel header is gone. It only appeared when auto-save was off and stacked above the sort control; the mobile quick-backup button still runs the same action.
 
+### Fixed & Improved
+- **Clean Up History Keeps Live Files in Place (#67):** Automatic cleanup merged old versions with `git rebase --onto` inside `/config`, which deleted and re-created tracked files as it replayed them. A dashboard under `.storage` could go missing while Home Assistant was reading it, and the dashboard then failed to load until a restart or a backup restore. Cleanup now rewrites the history from the recorded trees in a temporary folder, so no file in the configuration directory is ever removed or rewritten, and the branch only moves once the new history records exactly the same files. A version created during the cleanup leaves the history as it was instead of being lost.
+- **Comments in YAML Diffs (#71):** Adding or removing a comment was normalized away before the comparison, so the timeline showed the whole file instead of the changed line. Formatting is now only normalized when the parsed configuration itself changed, so a comment-only edit shows the comment.
+- **Max Commits to Show Stays On (#70):** The checked state of **Max Commits to Show** was never restored from the saved settings, so it switched itself off whenever the settings were reopened. It now loads with the rest of the settings.
+
 ## [1.7.1]
 
 ### Fixed & Improved

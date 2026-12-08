@@ -269,6 +269,13 @@ async function loadSettings() {
         document.getElementById('maxCommits').value = settings.maxCommits;
         localStorage.setItem('maxCommits', settings.maxCommits);
 
+        // Max commits limit toggle
+        const limitHistoryToggle = document.getElementById('limitHistory');
+        if (limitHistoryToggle) {
+          limitHistoryToggle.checked = settings.limitHistory === true;
+        }
+        localStorage.setItem('limitHistory', settings.limitHistory === true);
+
         // Manual mode (Internal: manualMode, UI: autoSave)
         const manualMode = settings.manualMode === true;
         document.getElementById('autoSave').checked = !manualMode;
@@ -5571,8 +5578,17 @@ function generateDiff(oldText, newText, options = {}) {
         sortKeys: false // Keep original key order
       };
 
-      safeOldText = jsyaml.dump(oldParsed, yamlOptions);
-      safeNewText = jsyaml.dump(newParsed, yamlOptions);
+      const oldNormalized = jsyaml.dump(oldParsed, yamlOptions);
+      const newNormalized = jsyaml.dump(newParsed, yamlOptions);
+
+      // Only normalize when the parsed content itself changed. The parser drops
+      // comments, so normalizing a comment-only edit would make both sides
+      // identical and the timeline would show the whole file instead of the
+      // added comment (issue #71).
+      if (oldNormalized !== newNormalized) {
+        safeOldText = oldNormalized;
+        safeNewText = newNormalized;
+      }
     } catch (e) {
       // If YAML parsing fails, use original text
       console.warn('YAML parsing failed for diff normalization, using raw text:', e.message);

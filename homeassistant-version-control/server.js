@@ -19,6 +19,7 @@ import {
   gitRmCached,
   gitResetHead
 } from './utils/git.js';
+import { replayHistory } from './utils/history-rewrite.js';
 import chokidar from 'chokidar';
 import fs from 'fs';
 import { promises as fsPromises } from 'fs';
@@ -4181,6 +4182,11 @@ async function cleanupHistoryOrphanMethod(options) {
       if (index !== -1) commitsToMerge.splice(index, 1);
     }
 
+    // A detached HEAD has no branch to move, and the working tree may be anywhere
+    if (currentBranch === 'HEAD') {
+      throw new Error('Cannot clean up history while HEAD is detached');
+    }
+
     // Create a backup branch just in case
     const backupBranch = `backup-before-cleanup-${Date.now()}`;
     console.log(`[retention] Creating backup branch: ${backupBranch}`);
@@ -4188,7 +4194,6 @@ async function cleanupHistoryOrphanMethod(options) {
 
     // Get the tree hash from the last commit we're merging
     // This represents the state of the repo at the cutoff point
-    const oldestKeptCommit = commitsToKeep[commitsToKeep.length - 1];
     const newestMergedCommit = commitsToMerge[0];
 
     // Handle case where we merge EVERYTHING (commitsToKeep is empty)
@@ -4205,14 +4210,14 @@ async function cleanupHistoryOrphanMethod(options) {
       // Format date for message
       const baselineMessage = `Merged history ${baselineDateISO}`;
 
-      const { stdout: baselineCommitHashOut } = await gitExec(
-        ['commit-tree', baselineTreeHash, '-m', baselineMessage],
-        { env: { ...process.env, GIT_AUTHOR_DATE: baselineDateISO, GIT_COMMITTER_DATE: baselineDateISO } }
-      );
-      const baselineCommitHash = baselineCommitHashOut.trim();
-
-      // Reset branch to this new baseline
-      await gitRaw(['reset', '--hard', baselineCommitHash]);
+      // Merge everything onto the baseline without touching the working tree
+      const rewrite = await replayHistory({
+        branch: currentBranch,
+        baselineTree: baselineTreeHash,
+        baselineDate: baselineDateISO,
+        baselineMessage,
+        keep: []
+      });
 
       // Cleanup
       await gitRaw(['reflog', 'expire', '--expire=now', '--all']);
@@ -4225,7 +4230,7 @@ async function cleanupHistoryOrphanMethod(options) {
         commitsKept: 0,
         totalCommits: 1,
         backupBranch,
-        baselineCommit: baselineCommitHash.substring(0, 8),
+        baselineCommit: rewrite.baseline.substring(0, 8),
         oldestCommitDate: baselineDateISO
       };
     }
@@ -4263,38 +4268,22 @@ async function cleanupHistoryOrphanMethod(options) {
     console.log(`[retention] Baseline date: ${baselineDateISO} (1 second before oldest merged commit)`);
     console.log(`[retention] This ensures baseline appears at the BOTTOM of the timeline`);
 
-    // Create the baseline commit with NO parents (making it a root/orphan commit)
-    const { stdout: baselineCommitHashOut } = await gitExec(
-      ['commit-tree', baselineTreeHash, '-m', baselineMessage],
-      { env: { ...process.env, GIT_AUTHOR_DATE: baselineDateISO, GIT_COMMITTER_DATE: baselineDateISO } }
-    );
-    const baselineCommitHash = baselineCommitHashOut.trim();
+    // Replay the kept commits onto the baseline commit, which has NO parents
+    // (making it a root/orphan commit). The replay runs from the recorded trees
+    // only, never in the config directory, and moves the branch once the result
+    // records the same files as before.
+    console.log(`[retention] Replaying ${commitsToKeep.length} kept commits onto the baseline...`);
 
-    console.log(`[retention] Created baseline commit: ${baselineCommitHash.substring(0, 8)}`);
+    const rewrite = await replayHistory({
+      branch: currentBranch,
+      baselineTree: baselineTreeHash,
+      baselineDate: baselineDateISO,
+      baselineMessage,
+      keep: commitsToKeep.map(commit => commit.hash)
+    });
 
-    // Now we need to replay ONLY the kept commits on top of this baseline
-    // Strategy: Use git rebase --onto to replay commits from oldestKeptCommit onwards
-
-    // Get the parent of the oldest kept commit (if it exists)
-    // This is the "upstream" - we want to replay everything AFTER this
-    let upstreamCommit;
-    if (oldestKeptCommit.parents && oldestKeptCommit.parents.length > 0) {
-      upstreamCommit = oldestKeptCommit.parents[0];
-    } else {
-      // If oldest kept commit has no parent, it's already the root
-      // In this case, we can't use rebase, we just update the branch
-      console.log('[retention] Oldest kept commit has no parent - this should not happen due to safety checks');
-      throw new Error('Unexpected state: oldest kept commit has no parent');
-    }
-
-    console.log(`[retention] Rebasing kept commits onto baseline...`);
-    console.log(`[retention] Replaying commits AFTER ${upstreamCommit.substring(0, 8)} onto ${baselineCommitHash.substring(0, 8)}`);
-
-    // git rebase --onto <newbase> <upstream> <branch>
-    // This will take all commits from <upstream>..<branch> and replay them onto <newbase>
-    await gitRaw(['rebase', '--onto', baselineCommitHash, upstreamCommit, currentBranch]);
-
-    console.log('[retention] Rebase successful!');
+    console.log(`[retention] Created baseline commit: ${rewrite.baseline.substring(0, 8)}`);
+    console.log(`[retention] Replay successful! New tip: ${rewrite.tip.substring(0, 8)}`);
 
     // Clean up unreachable objects (the old merged commits)
     console.log('[retention] Cleaning up unreachable objects...');
@@ -4325,21 +4314,14 @@ async function cleanupHistoryOrphanMethod(options) {
       commitsKept: commitsToKeep.length,
       totalCommits: newLog.total,
       backupBranch,
-      baselineCommit: baselineCommitHash.substring(0, 8),
+      baselineCommit: rewrite.baseline.substring(0, 8),
       oldestCommitDate: baselineDateISO
     };
 
   } catch (error) {
+    // Nothing to undo: the rewrite never touches the working tree, and the branch
+    // only moves once the new history records the same files as the old one.
     console.error('[retention] Cleanup failed:', error);
-
-    // Attempt recovery
-    try {
-      console.log('[retention] Attempting to abort rebase...');
-      await gitRaw(['rebase', '--abort']);
-    } catch (e) {
-      // Ignore if no rebase in progress
-      console.log('[retention] No rebase to abort or abort failed');
-    }
 
     throw error;
   } finally {

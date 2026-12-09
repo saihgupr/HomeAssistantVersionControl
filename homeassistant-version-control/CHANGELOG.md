@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+## [1.8.0]
+
 ### Added
 - **View a File Without Restoring It (#66):** Timeline commit diffs and the Files tab now offer **View File**, which shows the full contents of that version with Copy and Download, so you can lift one block out of an old automation instead of restoring the whole file. The raw view follows the light and dark theme.
 - **Download a Version:** The raw file view saves the shown version under the file's own name.
@@ -16,6 +18,8 @@
 - **Clean Up History Keeps Live Files in Place (#67):** Automatic cleanup merged old versions with `git rebase --onto` inside `/config`, which deleted and re-created tracked files as it replayed them. A dashboard under `.storage` could go missing while Home Assistant was reading it, and the dashboard then failed to load until a restart or a backup restore. Cleanup now rewrites the history from the recorded trees in a temporary folder, so no file in the configuration directory is ever removed or rewritten, and the branch only moves once the new history records exactly the same files. A version created during the cleanup leaves the history as it was instead of being lost.
 - **Comments in YAML Diffs (#71):** Adding or removing a comment was normalized away before the comparison, so the timeline showed the whole file instead of the changed line. Formatting is now only normalized when the parsed configuration itself changed, so a comment-only edit shows the comment.
 - **Max Commits to Show Stays On (#70):** The checked state of **Max Commits to Show** was never restored from the saved settings, so it switched itself off whenever the settings were reopened. It now loads with the rest of the settings.
+- **Add-on Tracking Lists Are Authoritative (#69):** The include and exclude lists in the add-on options now decide what is tracked. Files removed from a list are untracked from the repository instead of being committed forever.
+- **One Debounce Timer for Watched Changes (#72):** Watched changes now share a single debounce timer instead of one timer per file, so a burst of edits settles into one backup instead of several.
 
 ## [1.7.1]
 

@@ -1016,6 +1016,45 @@ function isFileTrackableForSync(absolutePath) {
   return extensions.some(ext => lowerPath.endsWith(ext));
 }
 
+/**
+ * Whether a tracked repo path is still eligible under the effective
+ * file-tracking lists (#69). Mirrors generateGitignoreContent: `*`
+ * ignores everything except configured extensions and .storage entries,
+ * minus excluded files and folders. `.gitignore` itself always stays.
+ */
+function isTrackedPathStillEligible(repoPath) {
+  const rel = normalizeRepoRelativePath(repoPath);
+  if (!rel) return true;
+  if (rel === '.gitignore') return true;
+  if (path.posix.basename(rel).startsWith('._')) return false;
+
+  const ext = runtimeSettings.extensions || {};
+  const base = path.posix.basename(rel);
+
+  for (const folder of ext.excludeFolders || []) {
+    const clean = String(folder || '').trim().replace(/^\//, '').replace(/\/$/, '');
+    if (clean && (rel === clean || rel.startsWith(`${clean}/`))) return false;
+  }
+  for (const file of ext.exclude || []) {
+    const clean = String(file || '').trim().replace(/^\//, '');
+    if (clean && (rel === clean || base === clean)) return false;
+  }
+
+  if (rel.startsWith('.storage/')) {
+    const storageRel = rel.slice('.storage/'.length);
+    const patterns = (ext.storage || [])
+      .map(pattern => String(pattern || '').trim().replace(/^\.storage\//, '').replace(/^\/+/, ''))
+      .filter(Boolean);
+    return patterns.some(pattern => matchesGlobPattern(storageRel, pattern));
+  }
+
+  const dot = base.lastIndexOf('.');
+  if (dot > 0) {
+    return getConfiguredExtensions().includes(base.slice(dot).toLowerCase());
+  }
+  return true;
+}
+
 function isPathInConfiguredAdditionalPaths(absolutePath) {
   return additionalTrackedPaths.some(basePath => isPathUnder(basePath, absolutePath));
 }
@@ -1821,52 +1860,43 @@ async function initRepoInternal() {
       if (config.liveConfigPath) {
         CONFIG_PATH = config.liveConfigPath;
       }
-      // Load extensions from add-on config - these merge with runtimeSettings
-      if (config.include_extensions && Array.isArray(config.include_extensions) && config.include_extensions.length > 0) {
+      // Add-on options are authoritative for the file lists (#69): when a
+      // list is present in the options, even empty, it replaces the saved
+      // list instead of merging into it. Standalone installs without an
+      // options file keep their saved settings.
+      if (Array.isArray(config.include_extensions)) {
         const configInclude = config.include_extensions
           .map(ext => ext.trim().replace(/^\./, '')) // Remove leading dots
           .filter(ext => ext.length > 0);
         
-        runtimeSettings.extensions.include = Array.from(new Set([
-          ...(runtimeSettings.extensions.include || []),
-          ...configInclude
-        ]));
-        console.log(`[init] Include extensions (merged):`, runtimeSettings.extensions.include);
+        runtimeSettings.extensions.include = configInclude;
+        console.log(`[init] Include extensions (from add-on options):`, runtimeSettings.extensions.include);
       }
       // Support both exclude and exclude_files for flexibility (#29)
-      const excludeConfig = config.exclude_files || config.exclude;
-      if (excludeConfig && Array.isArray(excludeConfig) && excludeConfig.length > 0) {
+      const excludeConfig = config.exclude_files ?? config.exclude;
+      if (Array.isArray(excludeConfig)) {
         const configExclude = excludeConfig
           .map(file => file.trim())
           .filter(file => file.length > 0);
         
-        runtimeSettings.extensions.exclude = Array.from(new Set([
-          ...(runtimeSettings.extensions.exclude || []),
-          ...configExclude
-        ]));
-        console.log(`[init] Exclude files (merged):`, runtimeSettings.extensions.exclude);
+        runtimeSettings.extensions.exclude = configExclude;
+        console.log(`[init] Exclude files (from add-on options):`, runtimeSettings.extensions.exclude);
       }
-      if (config.exclude_folders && Array.isArray(config.exclude_folders) && config.exclude_folders.length > 0) {
+      if (Array.isArray(config.exclude_folders)) {
         const configExcludeFolders = config.exclude_folders
           .map(folder => folder.trim())
           .filter(folder => folder.length > 0);
         
-        runtimeSettings.extensions.excludeFolders = Array.from(new Set([
-          ...(runtimeSettings.extensions.excludeFolders || []),
-          ...configExcludeFolders
-        ]));
-        console.log(`[init] Exclude folders (merged):`, runtimeSettings.extensions.excludeFolders);
+        runtimeSettings.extensions.excludeFolders = configExcludeFolders;
+        console.log(`[init] Exclude folders (from add-on options):`, runtimeSettings.extensions.excludeFolders);
       }
-      if (config.include_storage && Array.isArray(config.include_storage) && config.include_storage.length > 0) {
+      if (Array.isArray(config.include_storage)) {
         const configStorage = config.include_storage
           .map(file => file.trim())
           .filter(file => file.length > 0);
         
-        runtimeSettings.extensions.storage = Array.from(new Set([
-          ...(runtimeSettings.extensions.storage || []),
-          ...configStorage
-        ]));
-        console.log(`[init] Include storage files (merged):`, runtimeSettings.extensions.storage);
+        runtimeSettings.extensions.storage = configStorage;
+        console.log(`[init] Include storage files (from add-on options):`, runtimeSettings.extensions.storage);
       }
       if (config.additional_paths && Array.isArray(config.additional_paths)) {
         runtimeSettings.additionalPaths = config.additional_paths;
@@ -2097,6 +2127,31 @@ async function initRepoInternal() {
         if (removed) {
           console.log(`[init] Removed nested git repo from index (cached only): ${gitPath}`);
         }
+      }
+    }
+
+    // Reconcile the index with the effective tracking lists (#69): tracked
+    // files that are no longer eligible would otherwise keep being
+    // committed forever, because .gitignore does not apply to tracked
+    // files. Untrack them (files untouched); the startup commit below
+    // records the removals together with the regenerated .gitignore.
+    if (isRepo && !runtimeSettings.manualMode) {
+      try {
+        const { stdout } = await gitExec(['ls-files']);
+        const tracked = stdout.split('\n').map(f => f.trim()).filter(Boolean);
+        let untracked = 0;
+        for (const repoPath of tracked) {
+          if (!isTrackedPathStillEligible(repoPath)) {
+            if (await gitRmCached(repoPath.replace(/\\/g, '/'))) {
+              untracked++;
+            }
+          }
+        }
+        if (untracked > 0) {
+          console.log(`[init] Removed ${untracked} no-longer-eligible file(s) from the Git index (files untouched)`);
+        }
+      } catch (error) {
+        console.error('[init] Failed to reconcile tracked files with tracking options:', error.message);
       }
     }
 

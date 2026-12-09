@@ -626,7 +626,10 @@ let gitInitialized = false;
 let additionalTrackedPaths = [];
 
 // File watcher state variables
-const debounceTimers = new Map();
+// One shared inactivity timer for all watched files (#72): any change
+// resets it, and the commit runs only after the whole config has been
+// quiet for the full debounce period.
+let debounceTimer = null;
 let watcher = null;
 const externalWatchers = [];
 const INIT_RETRY_DELAY_MS = 15000;
@@ -3597,19 +3600,18 @@ function initializeWatcher() {
     const relativePath = filePath.replace(CONFIG_PATH + '/', '');
     console.log(`[watcher] File ${eventType}: ${relativePath}`);
 
-    // Clear any existing timer for this specific file
-    if (debounceTimers.has(filePath)) {
-      clearTimeout(debounceTimers.get(filePath));
+    // Reset the shared inactivity timer (#72)
+    if (debounceTimer) {
+      clearTimeout(debounceTimer);
     }
 
-    // Set a new timer for this specific file
     const timer = setTimeout(async () => {
       try {
         // Ensure git is initialized. Throttle retries so a failing init does not spawn
         // a full initialization for every file event.
         if (!gitInitialized) {
           if (Date.now() - lastInitAttemptAt < INIT_RETRY_DELAY_MS) {
-            debounceTimers.delete(filePath);
+            if (debounceTimer === timer) { debounceTimer = null; }
             return;
           }
           lastInitAttemptAt = Date.now();
@@ -3634,7 +3636,7 @@ function initializeWatcher() {
         const status = await gitStatus();
         if (status.isClean()) {
           console.log(`[watcher] No changes to commit (repo is clean per .gitignore)`);
-          debounceTimers.delete(filePath);
+          if (debounceTimer === timer) { debounceTimer = null; }
           return;
         }
 
@@ -3649,7 +3651,7 @@ function initializeWatcher() {
         if (stagedFiles.length === 0) {
           console.log(`[watcher] No staged files to commit`);
           await gitRaw(['reset']);
-          debounceTimers.delete(filePath);
+          if (debounceTimer === timer) { debounceTimer = null; }
           return;
         }
 
@@ -3680,7 +3682,7 @@ function initializeWatcher() {
         await triggerAutoPushIfConfigured();
 
         // Clean up the timer reference
-        debounceTimers.delete(filePath);
+        if (debounceTimer === timer) { debounceTimer = null; }
       } catch (error) {
         // Only log actual errors, not "nothing to commit" errors
         if (error.message && !error.message.includes('nothing to commit')) {
@@ -3691,12 +3693,11 @@ function initializeWatcher() {
           }
         }
         // Clean up the timer reference even on error
-        debounceTimers.delete(filePath);
+        if (debounceTimer === timer) { debounceTimer = null; }
       }
     }, getDebounceTimeMs());
 
-    // Store the timer reference for this file
-    debounceTimers.set(filePath, timer);
+    debounceTimer = timer;
   };
 
   // Watch for file changes
@@ -3766,10 +3767,10 @@ async function closeExternalWatchers() {
 }
 
 async function stopWatchers() {
-  for (const timer of debounceTimers.values()) {
-    clearTimeout(timer);
+  if (debounceTimer) {
+    clearTimeout(debounceTimer);
+    debounceTimer = null;
   }
-  debounceTimers.clear();
 
   if (watcher) {
     await watcher.close();

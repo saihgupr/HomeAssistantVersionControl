@@ -19,6 +19,7 @@ import {
   gitRmCached,
   gitResetHead
 } from './utils/git.js';
+import { replayHistory } from './utils/history-rewrite.js';
 import chokidar from 'chokidar';
 import fs from 'fs';
 import { promises as fsPromises } from 'fs';
@@ -311,7 +312,12 @@ app.use((req, res, next) => {
   if (!['POST', 'PUT', 'PATCH', 'DELETE'].includes(req.method)) return next();
 
   if (req.headers['sec-fetch-site'] === 'cross-site') {
-    return res.status(403).json({ success: false, error: 'Cross-site request blocked' });
+    // Allow a cross-origin write only from an explicitly allowlisted origin
+    // (for example the Home Assistant frontend driving a Docker install).
+    const origin = req.headers.origin;
+    if (!origin || !allowedOrigins.includes(origin)) {
+      return res.status(403).json({ success: false, error: 'Cross-site request blocked' });
+    }
   }
 
   next();
@@ -620,7 +626,10 @@ let gitInitialized = false;
 let additionalTrackedPaths = [];
 
 // File watcher state variables
-const debounceTimers = new Map();
+// One shared inactivity timer for all watched files (#72): any change
+// resets it, and the commit runs only after the whole config has been
+// quiet for the full debounce period.
+let debounceTimer = null;
 let watcher = null;
 const externalWatchers = [];
 const INIT_RETRY_DELAY_MS = 15000;
@@ -1005,6 +1014,45 @@ function isFileTrackableForSync(absolutePath) {
   const lowerPath = normalized.toLowerCase();
   const extensions = getConfiguredExtensions();
   return extensions.some(ext => lowerPath.endsWith(ext));
+}
+
+/**
+ * Whether a tracked repo path is still eligible under the effective
+ * file-tracking lists (#69). Mirrors generateGitignoreContent: `*`
+ * ignores everything except configured extensions and .storage entries,
+ * minus excluded files and folders. `.gitignore` itself always stays.
+ */
+function isTrackedPathStillEligible(repoPath) {
+  const rel = normalizeRepoRelativePath(repoPath);
+  if (!rel) return true;
+  if (rel === '.gitignore') return true;
+  if (path.posix.basename(rel).startsWith('._')) return false;
+
+  const ext = runtimeSettings.extensions || {};
+  const base = path.posix.basename(rel);
+
+  for (const folder of ext.excludeFolders || []) {
+    const clean = String(folder || '').trim().replace(/^\//, '').replace(/\/$/, '');
+    if (clean && (rel === clean || rel.startsWith(`${clean}/`))) return false;
+  }
+  for (const file of ext.exclude || []) {
+    const clean = String(file || '').trim().replace(/^\//, '');
+    if (clean && (rel === clean || base === clean)) return false;
+  }
+
+  if (rel.startsWith('.storage/')) {
+    const storageRel = rel.slice('.storage/'.length);
+    const patterns = (ext.storage || [])
+      .map(pattern => String(pattern || '').trim().replace(/^\.storage\//, '').replace(/^\/+/, ''))
+      .filter(Boolean);
+    return patterns.some(pattern => matchesGlobPattern(storageRel, pattern));
+  }
+
+  const dot = base.lastIndexOf('.');
+  if (dot > 0) {
+    return getConfiguredExtensions().includes(base.slice(dot).toLowerCase());
+  }
+  return true;
 }
 
 function isPathInConfiguredAdditionalPaths(absolutePath) {
@@ -1812,52 +1860,43 @@ async function initRepoInternal() {
       if (config.liveConfigPath) {
         CONFIG_PATH = config.liveConfigPath;
       }
-      // Load extensions from add-on config - these merge with runtimeSettings
-      if (config.include_extensions && Array.isArray(config.include_extensions) && config.include_extensions.length > 0) {
+      // Add-on options are authoritative for the file lists (#69): when a
+      // list is present in the options, even empty, it replaces the saved
+      // list instead of merging into it. Standalone installs without an
+      // options file keep their saved settings.
+      if (Array.isArray(config.include_extensions)) {
         const configInclude = config.include_extensions
           .map(ext => ext.trim().replace(/^\./, '')) // Remove leading dots
           .filter(ext => ext.length > 0);
         
-        runtimeSettings.extensions.include = Array.from(new Set([
-          ...(runtimeSettings.extensions.include || []),
-          ...configInclude
-        ]));
-        console.log(`[init] Include extensions (merged):`, runtimeSettings.extensions.include);
+        runtimeSettings.extensions.include = configInclude;
+        console.log(`[init] Include extensions (from add-on options):`, runtimeSettings.extensions.include);
       }
       // Support both exclude and exclude_files for flexibility (#29)
-      const excludeConfig = config.exclude_files || config.exclude;
-      if (excludeConfig && Array.isArray(excludeConfig) && excludeConfig.length > 0) {
+      const excludeConfig = config.exclude_files ?? config.exclude;
+      if (Array.isArray(excludeConfig)) {
         const configExclude = excludeConfig
           .map(file => file.trim())
           .filter(file => file.length > 0);
         
-        runtimeSettings.extensions.exclude = Array.from(new Set([
-          ...(runtimeSettings.extensions.exclude || []),
-          ...configExclude
-        ]));
-        console.log(`[init] Exclude files (merged):`, runtimeSettings.extensions.exclude);
+        runtimeSettings.extensions.exclude = configExclude;
+        console.log(`[init] Exclude files (from add-on options):`, runtimeSettings.extensions.exclude);
       }
-      if (config.exclude_folders && Array.isArray(config.exclude_folders) && config.exclude_folders.length > 0) {
+      if (Array.isArray(config.exclude_folders)) {
         const configExcludeFolders = config.exclude_folders
           .map(folder => folder.trim())
           .filter(folder => folder.length > 0);
         
-        runtimeSettings.extensions.excludeFolders = Array.from(new Set([
-          ...(runtimeSettings.extensions.excludeFolders || []),
-          ...configExcludeFolders
-        ]));
-        console.log(`[init] Exclude folders (merged):`, runtimeSettings.extensions.excludeFolders);
+        runtimeSettings.extensions.excludeFolders = configExcludeFolders;
+        console.log(`[init] Exclude folders (from add-on options):`, runtimeSettings.extensions.excludeFolders);
       }
-      if (config.include_storage && Array.isArray(config.include_storage) && config.include_storage.length > 0) {
+      if (Array.isArray(config.include_storage)) {
         const configStorage = config.include_storage
           .map(file => file.trim())
           .filter(file => file.length > 0);
         
-        runtimeSettings.extensions.storage = Array.from(new Set([
-          ...(runtimeSettings.extensions.storage || []),
-          ...configStorage
-        ]));
-        console.log(`[init] Include storage files (merged):`, runtimeSettings.extensions.storage);
+        runtimeSettings.extensions.storage = configStorage;
+        console.log(`[init] Include storage files (from add-on options):`, runtimeSettings.extensions.storage);
       }
       if (config.additional_paths && Array.isArray(config.additional_paths)) {
         runtimeSettings.additionalPaths = config.additional_paths;
@@ -2088,6 +2127,31 @@ async function initRepoInternal() {
         if (removed) {
           console.log(`[init] Removed nested git repo from index (cached only): ${gitPath}`);
         }
+      }
+    }
+
+    // Reconcile the index with the effective tracking lists (#69): tracked
+    // files that are no longer eligible would otherwise keep being
+    // committed forever, because .gitignore does not apply to tracked
+    // files. Untrack them (files untouched); the startup commit below
+    // records the removals together with the regenerated .gitignore.
+    if (isRepo && !runtimeSettings.manualMode) {
+      try {
+        const { stdout } = await gitExec(['ls-files']);
+        const tracked = stdout.split('\n').map(f => f.trim()).filter(Boolean);
+        let untracked = 0;
+        for (const repoPath of tracked) {
+          if (!isTrackedPathStillEligible(repoPath)) {
+            if (await gitRmCached(repoPath.replace(/\\/g, '/'))) {
+              untracked++;
+            }
+          }
+        }
+        if (untracked > 0) {
+          console.log(`[init] Removed ${untracked} no-longer-eligible file(s) from the Git index (files untouched)`);
+        }
+      } catch (error) {
+        console.error('[init] Failed to reconcile tracked files with tracking options:', error.message);
       }
     }
 
@@ -3591,19 +3655,18 @@ function initializeWatcher() {
     const relativePath = filePath.replace(CONFIG_PATH + '/', '');
     console.log(`[watcher] File ${eventType}: ${relativePath}`);
 
-    // Clear any existing timer for this specific file
-    if (debounceTimers.has(filePath)) {
-      clearTimeout(debounceTimers.get(filePath));
+    // Reset the shared inactivity timer (#72)
+    if (debounceTimer) {
+      clearTimeout(debounceTimer);
     }
 
-    // Set a new timer for this specific file
     const timer = setTimeout(async () => {
       try {
         // Ensure git is initialized. Throttle retries so a failing init does not spawn
         // a full initialization for every file event.
         if (!gitInitialized) {
           if (Date.now() - lastInitAttemptAt < INIT_RETRY_DELAY_MS) {
-            debounceTimers.delete(filePath);
+            if (debounceTimer === timer) { debounceTimer = null; }
             return;
           }
           lastInitAttemptAt = Date.now();
@@ -3628,7 +3691,7 @@ function initializeWatcher() {
         const status = await gitStatus();
         if (status.isClean()) {
           console.log(`[watcher] No changes to commit (repo is clean per .gitignore)`);
-          debounceTimers.delete(filePath);
+          if (debounceTimer === timer) { debounceTimer = null; }
           return;
         }
 
@@ -3643,7 +3706,7 @@ function initializeWatcher() {
         if (stagedFiles.length === 0) {
           console.log(`[watcher] No staged files to commit`);
           await gitRaw(['reset']);
-          debounceTimers.delete(filePath);
+          if (debounceTimer === timer) { debounceTimer = null; }
           return;
         }
 
@@ -3674,7 +3737,7 @@ function initializeWatcher() {
         await triggerAutoPushIfConfigured();
 
         // Clean up the timer reference
-        debounceTimers.delete(filePath);
+        if (debounceTimer === timer) { debounceTimer = null; }
       } catch (error) {
         // Only log actual errors, not "nothing to commit" errors
         if (error.message && !error.message.includes('nothing to commit')) {
@@ -3685,12 +3748,11 @@ function initializeWatcher() {
           }
         }
         // Clean up the timer reference even on error
-        debounceTimers.delete(filePath);
+        if (debounceTimer === timer) { debounceTimer = null; }
       }
     }, getDebounceTimeMs());
 
-    // Store the timer reference for this file
-    debounceTimers.set(filePath, timer);
+    debounceTimer = timer;
   };
 
   // Watch for file changes
@@ -3760,10 +3822,10 @@ async function closeExternalWatchers() {
 }
 
 async function stopWatchers() {
-  for (const timer of debounceTimers.values()) {
-    clearTimeout(timer);
+  if (debounceTimer) {
+    clearTimeout(debounceTimer);
+    debounceTimer = null;
   }
-  debounceTimers.clear();
 
   if (watcher) {
     await watcher.close();
@@ -4176,6 +4238,11 @@ async function cleanupHistoryOrphanMethod(options) {
       if (index !== -1) commitsToMerge.splice(index, 1);
     }
 
+    // A detached HEAD has no branch to move, and the working tree may be anywhere
+    if (currentBranch === 'HEAD') {
+      throw new Error('Cannot clean up history while HEAD is detached');
+    }
+
     // Create a backup branch just in case
     const backupBranch = `backup-before-cleanup-${Date.now()}`;
     console.log(`[retention] Creating backup branch: ${backupBranch}`);
@@ -4183,7 +4250,6 @@ async function cleanupHistoryOrphanMethod(options) {
 
     // Get the tree hash from the last commit we're merging
     // This represents the state of the repo at the cutoff point
-    const oldestKeptCommit = commitsToKeep[commitsToKeep.length - 1];
     const newestMergedCommit = commitsToMerge[0];
 
     // Handle case where we merge EVERYTHING (commitsToKeep is empty)
@@ -4200,14 +4266,14 @@ async function cleanupHistoryOrphanMethod(options) {
       // Format date for message
       const baselineMessage = `Merged history ${baselineDateISO}`;
 
-      const { stdout: baselineCommitHashOut } = await gitExec(
-        ['commit-tree', baselineTreeHash, '-m', baselineMessage],
-        { env: { ...process.env, GIT_AUTHOR_DATE: baselineDateISO, GIT_COMMITTER_DATE: baselineDateISO } }
-      );
-      const baselineCommitHash = baselineCommitHashOut.trim();
-
-      // Reset branch to this new baseline
-      await gitRaw(['reset', '--hard', baselineCommitHash]);
+      // Merge everything onto the baseline without touching the working tree
+      const rewrite = await replayHistory({
+        branch: currentBranch,
+        baselineTree: baselineTreeHash,
+        baselineDate: baselineDateISO,
+        baselineMessage,
+        keep: []
+      });
 
       // Cleanup
       await gitRaw(['reflog', 'expire', '--expire=now', '--all']);
@@ -4220,7 +4286,7 @@ async function cleanupHistoryOrphanMethod(options) {
         commitsKept: 0,
         totalCommits: 1,
         backupBranch,
-        baselineCommit: baselineCommitHash.substring(0, 8),
+        baselineCommit: rewrite.baseline.substring(0, 8),
         oldestCommitDate: baselineDateISO
       };
     }
@@ -4258,38 +4324,22 @@ async function cleanupHistoryOrphanMethod(options) {
     console.log(`[retention] Baseline date: ${baselineDateISO} (1 second before oldest merged commit)`);
     console.log(`[retention] This ensures baseline appears at the BOTTOM of the timeline`);
 
-    // Create the baseline commit with NO parents (making it a root/orphan commit)
-    const { stdout: baselineCommitHashOut } = await gitExec(
-      ['commit-tree', baselineTreeHash, '-m', baselineMessage],
-      { env: { ...process.env, GIT_AUTHOR_DATE: baselineDateISO, GIT_COMMITTER_DATE: baselineDateISO } }
-    );
-    const baselineCommitHash = baselineCommitHashOut.trim();
+    // Replay the kept commits onto the baseline commit, which has NO parents
+    // (making it a root/orphan commit). The replay runs from the recorded trees
+    // only, never in the config directory, and moves the branch once the result
+    // records the same files as before.
+    console.log(`[retention] Replaying ${commitsToKeep.length} kept commits onto the baseline...`);
 
-    console.log(`[retention] Created baseline commit: ${baselineCommitHash.substring(0, 8)}`);
+    const rewrite = await replayHistory({
+      branch: currentBranch,
+      baselineTree: baselineTreeHash,
+      baselineDate: baselineDateISO,
+      baselineMessage,
+      keep: commitsToKeep.map(commit => commit.hash)
+    });
 
-    // Now we need to replay ONLY the kept commits on top of this baseline
-    // Strategy: Use git rebase --onto to replay commits from oldestKeptCommit onwards
-
-    // Get the parent of the oldest kept commit (if it exists)
-    // This is the "upstream" - we want to replay everything AFTER this
-    let upstreamCommit;
-    if (oldestKeptCommit.parents && oldestKeptCommit.parents.length > 0) {
-      upstreamCommit = oldestKeptCommit.parents[0];
-    } else {
-      // If oldest kept commit has no parent, it's already the root
-      // In this case, we can't use rebase, we just update the branch
-      console.log('[retention] Oldest kept commit has no parent - this should not happen due to safety checks');
-      throw new Error('Unexpected state: oldest kept commit has no parent');
-    }
-
-    console.log(`[retention] Rebasing kept commits onto baseline...`);
-    console.log(`[retention] Replaying commits AFTER ${upstreamCommit.substring(0, 8)} onto ${baselineCommitHash.substring(0, 8)}`);
-
-    // git rebase --onto <newbase> <upstream> <branch>
-    // This will take all commits from <upstream>..<branch> and replay them onto <newbase>
-    await gitRaw(['rebase', '--onto', baselineCommitHash, upstreamCommit, currentBranch]);
-
-    console.log('[retention] Rebase successful!');
+    console.log(`[retention] Created baseline commit: ${rewrite.baseline.substring(0, 8)}`);
+    console.log(`[retention] Replay successful! New tip: ${rewrite.tip.substring(0, 8)}`);
 
     // Clean up unreachable objects (the old merged commits)
     console.log('[retention] Cleaning up unreachable objects...');
@@ -4320,21 +4370,14 @@ async function cleanupHistoryOrphanMethod(options) {
       commitsKept: commitsToKeep.length,
       totalCommits: newLog.total,
       backupBranch,
-      baselineCommit: baselineCommitHash.substring(0, 8),
+      baselineCommit: rewrite.baseline.substring(0, 8),
       oldestCommitDate: baselineDateISO
     };
 
   } catch (error) {
+    // Nothing to undo: the rewrite never touches the working tree, and the branch
+    // only moves once the new history records the same files as the old one.
     console.error('[retention] Cleanup failed:', error);
-
-    // Attempt recovery
-    try {
-      console.log('[retention] Attempting to abort rebase...');
-      await gitRaw(['rebase', '--abort']);
-    } catch (e) {
-      // Ignore if no rebase in progress
-      console.log('[retention] No rebase to abort or abort failed');
-    }
 
     throw error;
   } finally {

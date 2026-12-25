@@ -11,7 +11,7 @@
   <title>Home Assistant Version Control</title>
   <script src="js/diff.js"></script>
   <script src="https://cdnjs.cloudflare.com/ajax/libs/js-yaml/4.1.0/js-yaml.min.js"></script>
-  <link rel="stylesheet" href="css/style.css?v=20261112_03">
+  <link rel="stylesheet" href="css/style.css?v=20261201_03">
   <link rel="stylesheet" href="css/auth.css?v=2">
   <link rel="icon" type="image/x-icon" href="images/favicon.ico">
   <style>
@@ -86,14 +86,6 @@
               <h2 id="leftPanelTitle" data-i18n="timeline.title">Timeline</h2>
             </div>
             <div class="panel-header-actions" id="leftPanelActions">
-              <button id="manualCommitBtn" class="btn-subtle" onclick="triggerManualCommit()" data-i18n="timeline.backup_now" style="display: none; height: 32px; padding: 0 12px; margin-right: 8px;">
-                <svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="margin-right: 6px;">
-                  <path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2z"></path>
-                  <polyline points="17 21 17 13 7 13 7 21"></polyline>
-                  <polyline points="7 3 7 8 15 8"></polyline>
-                </svg>
-                <span data-i18n="timeline.backup_now">Backup Now</span>
-              </button>
               <select id="sortSelect" class="sort-select" onchange="handleSortChange(this.value)" style="display: none;">
                 <option value="default" data-i18n="sort.default">Default</option>
                 <option value="name_asc" data-i18n="sort.name_asc">Name (A-Z)</option>
@@ -166,8 +158,20 @@
             <div class="diff-content custom-scrollbar" id="backupContent"></div>
           </div>
         </div>
+        <div id="rawFileView" style="display: none; margin-top: 16px;">
+          <div style="display: flex; justify-content: flex-end; align-items: center; margin-bottom: 8px;">
+            <div style="display: flex; gap: 8px;">
+              <button class="btn view-file" onclick="copyRawFile()" data-i18n="diff.copy_file">Copy</button>
+              <button class="btn view-file" onclick="downloadRawFile()" data-i18n="diff.download_file">Download</button>
+            </div>
+          </div>
+                      <pre id="rawFileContent" class="custom-scrollbar"
+              style="margin: 0; padding: 16px; background: var(--bg-secondary); border-radius: 6px; overflow: auto; max-height: 60vh; white-space: pre-wrap; word-break: break-word; font-family: monospace; font-size: 13px; line-height: 1.5;"></pre>
+        </div>
       </div>
       <div class="modal-footer">
+        <button class="btn view-file" id="viewFileBtn" onclick="toggleRawFileView()"
+          data-i18n="diff.view_file">View File</button>
         <button class="btn" onclick="closeModal()" data-i18n="app.cancel">Cancel</button>
         <button class="btn restore" id="restoreBtn" onclick="confirmRestore()"
           data-i18n="diff.restore_this_file">Restore This File</button>
@@ -1005,7 +1009,7 @@
   </div>
 
   <script src="auth.js?v=3"></script>
-  <script src="app.js?v=20260901_1250"></script>
+  <script src="app.js?v=20261201_06"></script>
 </body>
 
 </html>

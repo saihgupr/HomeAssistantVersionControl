@@ -5603,7 +5603,7 @@ function generateDiff(oldText, newText, options = {}) {
   // Calculate total lines for bottom expander
   const totalLines = safeOldText.split(/\r\n?|\n/).length + startLineOffset;
 
-  const diff = Diff.diffLines(safeOldText, safeNewText);
+  const diff = patienceDiffLines(safeOldText, safeNewText);
   const MAX_CONTEXT_LINES = 3; // Reduced to 3 for tighter diffs (YAML normalization eliminates formatting noise)
 
   const diffLines = [];
